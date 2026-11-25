@@ -1,5 +1,54 @@
 import Config
 
+# Load variables from local `.env` file (skipped in :test so tests stay deterministic).
+# Existing OS environment variables take precedence over `.env`.
+if config_env() != :test do
+  env_path = Path.expand("../.env", __DIR__)
+
+  if File.exists?(env_path) do
+    env_path
+    |> File.read!()
+    |> String.split(~r/\r?\n/)
+    |> Enum.each(fn line ->
+      trimmed = String.trim(line)
+
+      if trimmed != "" and not String.starts_with?(trimmed, "#") do
+        cleaned = String.replace_prefix(trimmed, "export ", "")
+
+        case String.split(cleaned, "=", parts: 2) do
+          [key, raw_value] ->
+            key = String.trim(key)
+
+            value =
+              raw_value
+              |> String.trim()
+              |> then(fn v ->
+                cond do
+                  String.starts_with?(v, "\"") and String.ends_with?(v, "\"") and
+                      byte_size(v) >= 2 ->
+                    String.slice(v, 1..-2//1)
+
+                  String.starts_with?(v, "'") and String.ends_with?(v, "'") and
+                      byte_size(v) >= 2 ->
+                    String.slice(v, 1..-2//1)
+
+                  true ->
+                    v
+                end
+              end)
+
+            if key != "" and is_nil(System.get_env(key)) do
+              System.put_env(key, value)
+            end
+
+          _ ->
+            :ok
+        end
+      end
+    end)
+  end
+end
+
 # config/runtime.exs is executed for all environments, including
 # during releases. It is executed after compilation and before the
 # system starts, so it is typically used to load production configuration
@@ -22,6 +71,17 @@ end
 
 config :users_calendar, UsersCalendarWeb.Endpoint,
   http: [port: String.to_integer(System.get_env("PORT", "4000"))]
+
+config :users_calendar, :zoho_oauth,
+  client_id: System.get_env("ZOHO_CLIENT_ID"),
+  client_secret: System.get_env("ZOHO_CLIENT_SECRET"),
+  redirect_uri: System.get_env("ZOHO_REDIRECT_URI"),
+  default_accounts_server: System.get_env("ZOHO_ACCOUNTS_SERVER", "https://accounts.zoho.com")
+
+config :users_calendar, :microsoft_oauth,
+  client_id: System.get_env("MICROSOFT_CLIENT_ID"),
+  client_secret: System.get_env("MICROSOFT_CLIENT_SECRET"),
+  redirect_uri: System.get_env("MICROSOFT_REDIRECT_URI")
 
 if config_env() == :dev do
   # Reload browser tabs when matching files change.
@@ -69,6 +129,14 @@ if config_env() == :prod do
       environment variable SECRET_KEY_BASE is missing.
       You can generate one by calling: mix phx.gen.secret
       """
+
+  if is_nil(System.get_env("CLOAK_KEY")) do
+    raise """
+    environment variable CLOAK_KEY is missing.
+    Generate a 32-byte base64 key with:
+    elixir -e ':crypto.strong_rand_bytes(32) |> Base.encode64() |> IO.puts()'
+    """
+  end
 
   host = System.get_env("PHX_HOST") || "example.com"
 

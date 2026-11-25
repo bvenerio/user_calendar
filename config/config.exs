@@ -7,6 +7,32 @@
 # General application configuration
 import Config
 
+config :users_calendar,
+       Oban,
+       engine: Oban.Engines.Basic,
+       notifier: Oban.Notifiers.Postgres,
+       queues: [default: 10, users_sync: 5, calendar_sync: 10],
+       plugins: [
+         {Oban.Plugins.Pruner, max_age: 60 * 60 * 24},
+         {Oban.Plugins.Lifeline, rescue_after: :timer.minutes(30)},
+         {Oban.Plugins.Cron,
+          crontab: [
+            {"* * * * *", UsersCalendar.Workers.SyncSchedulerWorker}
+          ]}
+       ],
+       repo: UsersCalendar.Repo
+
+config :users_calendar, UsersCalendar.Vault,
+  # Development/test fallback 32-byte key; override via CLOAK_KEY env var in production
+  default_key: Base.decode64!("y7m4vR9K2pL8xQ1wN6zC3bF5hJ0tD4sG8kP2mV9rX1U=")
+
+config :users_calendar,
+  ash_domains: [
+    UsersCalendar.Integrations,
+    UsersCalendar.Directory,
+    UsersCalendar.Sync
+  ]
+
 # These enable behaviors that will become the default in the next major
 # version of Ash. Setting them now opts your application into the new
 # behavior and ensures a seamless upgrade. See the backwards compatibility
@@ -26,13 +52,15 @@ config :ash,
   redact_sensitive_values_in_errors?: true,
   default_string_length_count: :codepoints,
   infer_generic_action_reactors?: false,
-  many_to_many_destroy_destination_on_match?: true
+  many_to_many_destroy_destination_on_match?: true,
+  known_types: [AshPostgres.Timestamptz, AshPostgres.TimestamptzUsec]
 
 config :spark,
   formatter: [
     remove_parens?: true,
     "Ash.Resource": [
       section_order: [
+        :postgres,
         :resource,
         :code_interface,
         :actions,

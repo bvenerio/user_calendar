@@ -9,7 +9,9 @@ defmodule UsersCalendar.Application do
   def start(_type, _args) do
     children = [
       UsersCalendarWeb.Telemetry,
+      UsersCalendar.Vault,
       UsersCalendar.Repo,
+      {Oban, Application.fetch_env!(:users_calendar, Oban)},
       {DNSCluster, query: Application.get_env(:users_calendar, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: UsersCalendar.PubSub},
       # Start a worker by calling: UsersCalendar.Worker.start_link(arg)

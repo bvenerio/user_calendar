@@ -1,8 +1,11 @@
 import Config
 
+config :users_calendar, Oban, testing: :manual
+
 config :ash,
   policies: [show_policy_breakdowns?: true],
-  keyset_signing_secret: "EiFHIbKMGxoeh0tpnj4QjXNrnp/MpNCQsqo9pXfkPiM"
+  keyset_signing_secret: "EiFHIbKMGxoeh0tpnj4QjXNrnp/MpNCQsqo9pXfkPiM",
+  disable_async?: true
 
 # Configure your database
 #
